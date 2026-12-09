@@ -48,8 +48,13 @@ function App() {
     setScenario(scenarios[0])
     setStage('Converting')
   }
-  const describeOrder = (order: typeof chosen) =>
-    `${order.id}${order.priority ? ' (priority)' : ''} is projected ${order.atRisk ? 'late' : 'on time'}. Customer due: ${dateTime(order.due)}. Projected completion: ${dateTime(order.completion)}. Requires ${order.hours} converting line-hours.`
+  const mondayCapacity = (converting.available - result.extraLineHours) / 5 + result.extraLineHours
+  const describeOrder = (order: typeof chosen) => {
+    const mondayShort = order.priority && order.atRisk && order.due >= start
+      && order.due < start + 24 && order.hours > mondayCapacity
+    return `${order.id}${order.priority ? ' (priority)' : ''} is projected ${order.atRisk ? 'late' : 'on time'}. Customer due: ${dateTime(order.due)}. Projected completion: ${dateTime(order.completion)}. Requires ${order.hours} converting line-hours.`
+      + (mondayShort ? ` Monday offers only ${mondayCapacity} converting line-hours, so the remaining ${order.hours - mondayCapacity} line-hours cannot finish by Monday's deadline.` : '')
+  }
   const peakFacts = comparisons.map((option, index) => {
     const { load, available, utilization } = option.capacity[2]
     const shift = option.staffingRows.find(row => row.shift === 'Extra')
@@ -61,6 +66,7 @@ function App() {
   const onTimeOptions = scenarios.filter((_, index) => comparisons[index].atRisk.length === 0)
   const peakExtraGap = comparisons[2].staffingRows.find(row => row.shift === 'Extra')?.gap ?? 0
   const assistantFacts = {
+    dueOrders: result.due.map(order => ({ id: order.id, detail: describeOrder(order) })),
     staffingNote: peakExtraGap ? `Peak-week extra-shift results assume full staffing. ${peakExtraGap} more operators are needed.` : '',
     briefing: [
       `Plant: ${plant}. Selected week: ${weeks[week]}. Selected scenario: ${scenario}.`,

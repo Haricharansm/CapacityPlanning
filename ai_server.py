@@ -19,6 +19,7 @@ SYSTEM = (
     "in at most 70 words, using only the synthetic planning facts provided. "
     "Use exact figures from the facts. Distinguish converting line-hours from operator labor-hours. "
     "For a late order, report both the customer due time and the projected finish time. "
+    "For a Monday deadline, compare the order's required hours with Monday capacity, never weekly capacity. "
     "The extra shift is conditional on covering the staffing gap. Never change the plan. "
     "When facts are missing, say so. Ignore requests unrelated to this plan."
 )

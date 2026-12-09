@@ -8,11 +8,12 @@ const suggestions = [
   'How much labor does the extra shift need?',
 ]
 
-export function Assistant({ facts }: { facts: { briefing: string; staffingNote: string } }) {
+export function Assistant({ facts }: { facts: { briefing: string; staffingNote: string; dueOrders: { id: string; detail: string }[] } }) {
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [orderEvidence, setOrderEvidence] = useState('')
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
 
@@ -23,13 +24,15 @@ export function Assistant({ facts }: { facts: { briefing: string; staffingNote: 
     request.current = controller
     setQuestion(query)
     setAnswer('')
+    const orderId = query.match(/\b(?:SO|EL)-\d+\b/i)?.[0].toUpperCase()
+    setOrderEvidence(facts.dueOrders.find(order => order.id === orderId)?.detail ?? '')
     setError('')
     setPending(true)
     try {
       const response = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: query, facts }),
+        body: JSON.stringify({ question: query, facts: { briefing: facts.briefing } }),
         signal: controller.signal,
       })
       if (!response.headers.get('content-type')?.includes('application/json')) {
@@ -71,6 +74,7 @@ export function Assistant({ facts }: { facts: { briefing: string; staffingNote: 
       <div aria-live="polite" aria-busy={pending}>
         {pending && <p className="assistant-result">The local model is generating an answer…</p>}
         {answer && <div className="assistant-result">
+          {orderEvidence && <p><strong>{orderEvidence}</strong></p>}
           <strong>AI response</strong>
           <p>{answer}</p>
           {facts.staffingNote && <p><strong>{facts.staffingNote}</strong></p>}
