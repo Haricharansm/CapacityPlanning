@@ -48,23 +48,29 @@ function App() {
     setScenario(scenarios[0])
     setStage('Converting')
   }
-  const orderFacts = ({ id, due, completion, atRisk, hours, priority }: typeof chosen) =>
-    ({ id, due: dateTime(due), completion: dateTime(completion), atRisk, convertingLineHours: hours, priority })
+  const describeOrder = (order: typeof chosen) =>
+    `${order.id}${order.priority ? ' (priority)' : ''} is projected ${order.atRisk ? 'late' : 'on time'}. Customer due: ${dateTime(order.due)}. Projected completion: ${dateTime(order.completion)}. Requires ${order.hours} converting line-hours.`
+  const peakFacts = comparisons.map((option, index) => {
+    const { load, available, utilization } = option.capacity[2]
+    const shift = option.staffingRows.find(row => row.shift === 'Extra')
+    const late = option.atRisk.length ? ' (' + option.atRisk.map(order => order.id).join(', ') + ')' : ''
+    const mondayCapacity = comparisons[0].capacity[2].available / 5 + option.extraLineHours
+    return `${scenarios[index]}: ${option.atRisk.length} late orders${late}; ${load}/${available} converting line-hours (${utilization}%); Monday has ${mondayCapacity} converting line-hours; ${option.prebuilt} prebuilt units; ${option.extraLabor} extra labor-hours.`
+      + (shift ? ` Extra shift: ${shift.window}, adds ${option.extraLineHours} line-hours; ${shift.required} operators required, ${shift.available} available, ${shift.gap} more needed. Zero late orders assumes the shift is fully staffed.` : '')
+  })
+  const onTimeOptions = scenarios.filter((_, index) => comparisons[index].atRisk.length === 0)
+  const peakExtraGap = comparisons[2].staffingRows.find(row => row.shift === 'Extra')?.gap ?? 0
   const assistantFacts = {
-    plant, week: weeks[week], selectedScenario: scenario, selectedOrder: orderFacts(chosen),
-    selectedWeek: {
-      forecastUnits: result.forecast, committedUnitsIncludedInForecast: result.committed,
-      capacity: result.capacity, ordersDue: result.due.map(orderFacts), staffing: result.staffingRows,
-    },
-    peakWeekComparison: comparisons.map((option, index) => ({
-      scenario: scenarios[index], converting: option.capacity[2],
-      mondayConvertingLineHoursAvailable: comparisons[0].capacity[2].available / 5 + option.extraLineHours,
-      ordersAtRisk: option.atRisk.map(order => order.id),
-      ordersRecovered: comparisons[0].atRisk.filter(order => !option.atRisk.some(risk => risk.id === order.id)).map(order => order.id),
-      ordersDue: option.due.map(orderFacts),
-      prebuiltUnits: option.prebuilt, extraLineHours: option.extraLineHours, extraLaborHours: option.extraLabor,
-      extraShift: option.staffingRows.find(row => row.shift === 'Extra'),
-    })),
+    staffingNote: peakExtraGap ? `Peak-week extra-shift results assume full staffing. ${peakExtraGap} more operators are needed.` : '',
+    briefing: [
+      `Plant: ${plant}. Selected week: ${weeks[week]}. Selected scenario: ${scenario}.`,
+      `Peak-week options that meet every due date: ${onTimeOptions.join(', ') || 'none'}. An extra shift assumes full staffing.`,
+      ...peakFacts,
+      `Selected order: ${describeOrder(chosen)}`,
+      ...result.due.filter(item => item.id !== chosen.id).map(describeOrder),
+      `Forecast: ${result.forecast} units including ${result.committed} committed units.`,
+      ...result.capacity.map(row => `${row.stage} in selected week: ${row.load}/${row.available} line-hours.`),
+    ].join('\n'),
   }
   return <>
     <header className="topbar"><div className="top-inner">

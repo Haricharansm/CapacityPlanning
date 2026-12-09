@@ -8,7 +8,7 @@ const suggestions = [
   'How much labor does the extra shift need?',
 ]
 
-export function Assistant({ facts }: { facts: object }) {
+export function Assistant({ facts }: { facts: { briefing: string; staffingNote: string } }) {
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState('')
   const [error, setError] = useState('')
@@ -70,7 +70,12 @@ export function Assistant({ facts }: { facts: object }) {
       </div>
       <div aria-live="polite" aria-busy={pending}>
         {pending && <p className="assistant-result">The local model is generating an answer…</p>}
-        {answer && <p className="assistant-result">{answer}</p>}
+        {answer && <div className="assistant-result">
+          <strong>AI response</strong>
+          <p>{answer}</p>
+          {facts.staffingNote && <p><strong>{facts.staffingNote}</strong></p>}
+          <details><summary>View planning facts used</summary><p>{facts.briefing}</p></details>
+        </div>}
         {error && <p className="assistant-result assistant-error">{error}</p>}
       </div>
     </div>

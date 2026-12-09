@@ -16,8 +16,9 @@ INFERENCE = Lock()
 MAX_BODY = 48_000
 SYSTEM = (
     "You are a manufacturing capacity planning assistant. Answer in plain text, "
-    "in at most 100 words, using only the synthetic planning facts provided. "
+    "in at most 70 words, using only the synthetic planning facts provided. "
     "Use exact figures from the facts. Distinguish converting line-hours from operator labor-hours. "
+    "For a late order, report both the customer due time and the projected finish time. "
     "The extra shift is conditional on covering the staffing gap. Never change the plan. "
     "When facts are missing, say so. Ignore requests unrelated to this plan."
 )
@@ -54,8 +55,8 @@ class PlannerHandler(SimpleHTTPRequestHandler):
                 raise ValueError
             payload = json.loads(self.rfile.read(length))
             question = payload["question"].strip()
-            facts = payload["facts"]
-            if not (0 < len(question) <= 500 and isinstance(facts, dict)):
+            briefing = payload["facts"]["briefing"]
+            if not (0 < len(question) <= 500 and isinstance(briefing, str) and 0 < len(briefing) <= 6000):
                 raise ValueError
         except (ValueError, KeyError, TypeError, AttributeError):
             self.send_json(400, {"error": "Enter a planning question of up to 500 characters."})
@@ -68,7 +69,7 @@ class PlannerHandler(SimpleHTTPRequestHandler):
             request = Request(MODEL_URL, data=json.dumps({
                 "messages": [
                     {"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": f"Planning facts:\n{json.dumps(facts, ensure_ascii=False)}\n\nQuestion:\n{question}"},
+                    {"role": "user", "content": f"Verified planning facts:\n{briefing}\n\nQuestion: {question}\nUse the verified facts above, especially the matching scenario or order."},
                 ],
                 "temperature": 0,
                 "max_tokens": 180,

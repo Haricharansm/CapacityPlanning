@@ -145,3 +145,6 @@ footer span:first-child{font-weight:850;letter-spacing:.13em}
 .assistant-result{white-space:pre-wrap;margin-top:10px;border-left:3px solid #3f6086;background:#eef3f8;padding:10px 12px;font-size:13px;line-height:1.55}
 .assistant-error{border-color:#bb5321;background:#fff1e6}
 @media(max-width:520px){.assistant-jump{display:none}.synthetic{margin-left:auto}}
+.assistant-result p{margin-top:4px}
+.assistant-result details{margin-top:8px}
+.assistant-result summary{cursor:pointer;font-weight:670}
