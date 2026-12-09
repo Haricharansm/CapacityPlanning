@@ -48,3 +48,15 @@ Planning load assigns each batch to its intended production week. The schedule c
 4. Confirm the extra operators and approve the simulated proposal. Choose an SAP response and select **Refresh and reconcile** to compare the proposal with the simulated read-back, including accepted, rejected, and superseded outcomes. Reload the baseline snapshot to try another approval.
 
 The demonstration runs from synthetic planning fixtures in the browser. It does not use SAP credentials, call SAP, or modify its records. Stock coverage is a synthetic finished-unit equivalent check. The planner's scenario projections stay separate from the simulated approval and read-back, so a rejected record does not silently change the production forecast. Confirm the customer's SAP edition, PP/DS use, planning objects, and labor system before implementing a live adapter.
+
+## Showcase the production stress tests
+
+Open **Stress tests** for a Sussex peak-week comparison with Elkhorn receiving capacity. The sandbox uses the same finite-capacity planner as the dashboard. It keeps those experiments separate from the main plan and the SAP baseline snapshot.
+
+| Stress test | Demo result |
+| --- | --- |
+| **Line downtime** | The outage removes four Monday line-hours. Friday recovery restores weekly capacity to 121 hours, but SO-1042 still misses its Monday deadline. Monday recovery protects SO-1042 while leaving a different order late. |
+| **Late material receipt** | Ink availability constrains the printing operation for SO-1047. Waiting until after Thursday's printing shift pushes delivery past the deadline. An approved substitute releases printing in time. |
+| **Elkhorn transfer** | A peak-week transfer overloads Elkhorn (75 load hours against 60). Releasing the order in the prior week with two Friday overtime line-hours protects SO-1056 without making an existing Elkhorn order late. The model reserves two setup hours on a converting line and adds 24 elapsed hours after production for transport. Freight is a synthetic $650 assumption. |
+
+Select a recovery row to inspect the affected order, production routing and changed projected delivery dates. Use **Review SAP changes** to see the specific synthetic work-center, purchase order, component, planned order or stock transfer record. Confirm any recovery shift staffing and simulate approval and reconciliation. These comparisons and approvals use synthetic records and make no SAP calls.

@@ -178,3 +178,13 @@ footer span:first-child{font-weight:850;letter-spacing:.13em}
 @media(max-width:720px){.sap-metrics,.sap-routing{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sap-reconcile{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:8px}
 @media(max-width:520px){.assistant-jump{display:none}}
+
+.stress-tabs{padding:0}
+.stress-table{margin-top:9px}
+.stress-table table{min-width:640px}
+.stress-table th small,.stress-table td small{display:block;color:#53617a;font-size:11px;font-weight:400;margin-top:3px}
+.stress-choice{background:none;border:0;color:#184d8c;padding:0;font:inherit;text-align:left;text-decoration:underline}
+.stress-selected{background:#edf3f9}
+.stress-selected .stress-choice{font-weight:750;color:#0b386b}
+.stress-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+#stress-tests,#stress-sap{scroll-margin-top:12px}

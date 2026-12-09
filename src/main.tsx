@@ -5,6 +5,9 @@ import { clock, dateLabel, dateShort, dateTime, plan, plants, scenarios, stages,
 import type { Plant, Scenario, Stage } from './planner'
 import { Assistant } from './Assistant'
 import { SapHandoff } from './SapHandoff'
+import { StressTests } from './StressTests'
+import { evaluateStress, stressCases } from './stressModel'
+import type { StressCase } from './stressModel'
 import './styles.css'
 
 const format = (value: number) => value.toLocaleString('en-US')
@@ -21,6 +24,10 @@ function App() {
   const [stage, setStage] = useState<Stage>('Converting')
   const [selected, setSelected] = useState('')
   const [resetVersion, setResetVersion] = useState(0)
+  const [stressCase, setStressCase] = useState<StressCase>(stressCases[0])
+  const [stressChoice, setStressChoice] = useState(0)
+  const stressResults = useMemo(() => evaluateStress(stressCase), [stressCase])
+  const stressProposal = stressResults.choices[stressChoice]
   const comparisons = useMemo(() => scenarios.map(option => plan(plant, option, 1)), [plant])
   const scenarioIndex = scenarios.indexOf(scenario)
   const peak = comparisons[scenarioIndex]
@@ -49,6 +56,8 @@ function App() {
     changeWeek(1)
     setScenario(scenarios[0])
     setStage('Converting')
+    setStressCase(stressCases[0])
+    setStressChoice(0)
     setResetVersion(version => version + 1)
   }
   const describeOrder = (order: typeof chosen, option = peak) => {
@@ -92,7 +101,7 @@ function App() {
     <header className="topbar"><div className="top-inner">
       <div className="brand"><span className="brand-symbol"><Layers3 size={21} /></span><span>SAXON</span></div>
       <span className="top-divider" /><span className="workspace">Planning workspace</span>
-      <nav className="assistant-jump"><a href="#sap">SAP handoff</a><a href="#assistant">Ask the plan</a></nav>
+      <nav className="assistant-jump"><a href="#stress-tests">Stress tests</a><a href="#sap">SAP handoff</a><a href="#assistant">Ask the plan</a></nav>
       <span className="synthetic"><i />Illustrative demo • Synthetic data</span>
     </div></header>
     <main>
@@ -165,7 +174,13 @@ function App() {
         </section>
       </div>
 
+      <StressTests test={stressCase} choice={stressChoice} results={stressResults}
+        onTest={test => { setStressCase(test); setStressChoice(0) }} onChoice={setStressChoice}/>
       <SapHandoff key={plant + resetVersion} plant={plant} scenario={scenario} comparisons={comparisons}
+        stressProposal={stressProposal.changes.length > 0 ? {
+          id: stressCase + stressChoice, label: stressCase + ' · ' + stressProposal.label,
+          changes: stressProposal.changes, operators: stressProposal.operators,
+        } : undefined}
         onScenario={option => { setScenario(option); changeWeek(1) }}
         onTrace={(orderId, orderWeek) => {
           setWeek(orderWeek)

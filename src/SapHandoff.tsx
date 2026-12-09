@@ -2,11 +2,61 @@ import { useState } from 'react'
 import { ArrowDownToLine, ArrowRight, Database, FileCheck2 } from 'lucide-react'
 import { clock, dateShort, dateTime, scenarios, stages, weekStart } from './planner'
 import type { plan, Plant, Scenario } from './planner'
+import type { SapChange as Change } from './stressModel'
 
 type Plan = ReturnType<typeof plan>
-type Change = { record: string; field: string; before: string; after: string }
+type StressProposal = { id: string; label: string; changes: Change[]; operators?: number }
+const replies = ['Apply all', 'Reject first record', 'Supersede first record'] as const
 type Receipt = { scenario: Scenario; changes: Change[]; readback?: Record<string, string> }
-type Reply = 'Apply all' | 'Reject first record' | 'Supersede first record'
+type Reply = typeof replies[number]
+
+function simulateReadback(changes: Change[], reply: Reply) {
+  return Object.fromEntries(changes.map((change, index) => [
+    change.record, index > 0 || reply === 'Apply all' ? change.after
+      : reply === 'Reject first record' ? change.before : 'Newer SAP plan revision',
+  ]))
+}
+
+function ChangeTable({ changes }: { changes: Change[] }) {
+  return <div className="table-scroll"><table>
+    <thead><tr>{['SAP record', 'Field', 'Before', 'Proposed'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+    <tbody>{changes.map(change => <tr key={change.record}><th scope="row">{change.record}</th><td>{change.field}</td><td>{change.before}</td><td>{change.after}</td></tr>)}</tbody>
+  </table></div>
+}
+
+function Readback({ changes, values }: { changes: Change[]; values: Record<string, string> }) {
+  return <ul>{changes.map(change => {
+    const actual = values[change.record]
+    const status = actual === change.after ? 'Accepted' : actual === change.before ? 'Rejected' : 'Superseded'
+    return <li key={change.record}>{status} · {change.record} · {actual}</li>
+  })}</ul>
+}
+
+function StressReview({ proposal }: { proposal: StressProposal }) {
+  const [confirmed, setConfirmed] = useState(false)
+  const [approved, setApproved] = useState(false)
+  const [readback, setReadback] = useState<Record<string, string>>()
+  const [reply, setReply] = useState<Reply>(replies[0])
+  return <section className="sap-step" id="stress-sap">
+    <div className="sap-step-head"><div><h3>Stress test SAP proposal</h3><p>{proposal.label} · Synthetic planning records</p></div>
+      <a className="sap-link" href="#stress-tests">Back to comparison <ArrowRight size={14}/></a></div>
+    <ChangeTable changes={proposal.changes}/>
+    {proposal.operators && <div className="sap-checks"><label><input type="checkbox" checked={confirmed}
+      onChange={event => setConfirmed(event.target.checked)} disabled={approved}/>
+      Simulate Operations confirming {proposal.operators} recovery shift operators</label></div>}
+    {!approved && <button className="reset sap-approve" disabled={Boolean(proposal.operators) && !confirmed}
+      onClick={() => setApproved(true)}><FileCheck2 size={15}/> Approve stress test proposal</button>}
+    {approved && <div className="sap-receipt" role="status">
+      <strong>{readback ? 'Stress test proposal reconciled' : 'Approved in the simulator'}</strong>
+      {readback ? <Readback changes={proposal.changes} values={readback}/> : <div className="sap-reconcile">
+        <label className="sap-picker">Simulated SAP response<select aria-label="Stress test SAP response"
+          value={reply} onChange={event => setReply(event.target.value as Reply)}>
+          {replies.map(item => <option key={item}>{item}</option>)}</select></label>
+        <button className="reset" onClick={() => setReadback(simulateReadback(proposal.changes, reply))}>Reconcile stress test proposal</button>
+      </div>}
+    </div>}
+  </section>
+}
 const units = (value: number) => value.toLocaleString('en-US')
 const componentNames = ['Film stock', 'Printing ink', 'Packaging']
 const coverageMultipliers = { Sussex: [1.2, 1.05, 1.1], Elkhorn: [1.1, 1.15, 1.2] }
@@ -38,8 +88,9 @@ function changesFor(index: number, plant: Plant, baseline: Plan, selected: Plan)
   return []
 }
 
-export function SapHandoff({ plant, scenario, comparisons, onScenario, onTrace }: {
+export function SapHandoff({ plant, scenario, comparisons, stressProposal, onScenario, onTrace }: {
   plant: Plant; scenario: Scenario; comparisons: Plan[]
+  stressProposal?: StressProposal
   onScenario: (scenario: Scenario) => void
   onTrace: (orderId: string, week: number) => void
 }) {
@@ -79,12 +130,7 @@ export function SapHandoff({ plant, scenario, comparisons, onScenario, onTrace }
 
   function refresh() {
     if (!receipt || receipt.readback) return
-    const readback = Object.fromEntries(receipt.changes.map((change, index) => [
-      change.record,
-      index > 0 || reply === 'Apply all' ? change.after
-        : reply === 'Reject first record' ? change.before : 'Newer SAP plan revision',
-    ]))
-    setReceipt({ ...receipt, readback })
+    setReceipt({ ...receipt, readback: simulateReadback(receipt.changes, reply) })
   }
 
   return <section className="panel sap-panel" id="sap">
@@ -137,26 +183,20 @@ export function SapHandoff({ plant, scenario, comparisons, onScenario, onTrace }
             <p><strong>{shift.required} operators needed · {shift.available} available · {shift.gap} to assign</strong> · {selected.extraLabor} incremental labor-hours</p>
             {shift.gap > 0 && <label><input type="checkbox" checked={staffed} disabled={Boolean(receipt)} onChange={event => setStaffed(event.target.checked)}/> Simulate Operations confirming {shift.gap} additional operators</label>}
           </div>}
-          {changes.length > 0 ? <div className="table-scroll"><table>
-            <thead><tr>{['SAP record', 'Field', 'Before', 'Proposed'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-            <tbody>{changes.map(change => <tr key={change.record}><th scope="row">{change.record}</th><td>{change.field}</td><td>{change.before}</td><td>{change.after}</td></tr>)}</tbody>
-          </table></div> : <p className="sap-note">Select prebuild or extra shift to review a change proposal.</p>}
+          {changes.length > 0 ? <ChangeTable changes={changes}/> : <p className="sap-note">Select prebuild or extra shift to review a change proposal.</p>}
           {changes.length > 0 && !receipt && <button className="reset sap-approve" disabled={!canSubmit} onClick={applyProposal}><FileCheck2 size={15}/> Approve simulated changes</button>}
           {receipt && <div className="sap-receipt" role="status">
             <strong>{receipt.scenario} · {receipt.readback ? 'Reconciled against simulated revision 2' : 'Approved in the simulator'}</strong>
-            {receipt.readback ? <ul>{receipt.changes.map(change => {
-              const actual = receipt.readback?.[change.record]
-              const status = actual === change.after ? 'Accepted' : actual === change.before ? 'Rejected' : 'Superseded'
-              return <li key={change.record}>{status} · {change.record} · {actual}</li>
-            })}</ul> : <div className="sap-reconcile">
+            {receipt.readback ? <Readback changes={receipt.changes} values={receipt.readback}/> : <div className="sap-reconcile">
               <label className="sap-picker">Simulated SAP response<select aria-label="Simulated SAP response" value={reply} onChange={event => setReply(event.target.value as Reply)}>
-                <option>Apply all</option><option>Reject first record</option><option>Supersede first record</option>
+                {replies.map(item => <option key={item}>{item}</option>)}
               </select></label>
               <button className="reset" onClick={refresh}>Refresh and reconcile</button>
             </div>}
           </div>}
         </section>
       </>}
+      {stressProposal && <StressReview key={stressProposal.id} proposal={stressProposal}/>}
     </div>
   </section>
 }

@@ -16,6 +16,9 @@ type Order = {
   hours: number
   rate: number
   prebuild?: number
+  releaseWeek?: number
+  setupHours?: number
+  transitHours?: number
 }
 type Slot = { stage: Stage; line: string; shift: string; start: number; end: number }
 export type Run = Slot & { id: string; prebuild: boolean }
@@ -63,9 +66,24 @@ const slotWeek = (slot: Slot) => Math.floor(slot.start / 168)
 const runSort = (a: Slot, b: Slot) => a.start - b.start || a.line.localeCompare(b.line)
 const quantity = (item: Order) => item.hours * item.rate
 
-export function plan(plant: Plant, scenario: Scenario, week: number) {
-  const { lines, forecast, extraAvailable, orders } = data[plant]
-  const slots: Slot[] = []
+type CapacityWindow = { line: string; start: number; end: number }
+export type PlanInputs = {
+  outage?: CapacityWindow
+  recovery?: CapacityWindow[]
+  printingReady?: { orderId: string; hour: number }
+  transfer?: { orderId: string; from: Plant; to: Plant; releaseWeek: number; setupHours: number; transitHours: number }
+}
+
+export function plan(plant: Plant, scenario: Scenario, week: number, inputs: PlanInputs = {}) {
+  const { lines, forecast, extraAvailable, orders: localOrders } = data[plant]
+  const transfer = inputs.transfer
+  const orders = transfer?.from === plant ? localOrders.filter(item => item.id !== transfer.orderId) : [...localOrders]
+  if (transfer?.to === plant) {
+    const item = data[transfer.from].orders.find(order => order.id === transfer.orderId)
+    if (!item) throw new Error('Unknown transfer order: ' + transfer.orderId)
+    orders.push({ ...item, releaseWeek: transfer.releaseWeek, setupHours: transfer.setupHours, transitHours: transfer.transitHours })
+  }
+  let slots: Slot[] = []
   for (let w = 0; w <= weeks.length; w++) {
     for (let day = 0; day < 5; day++) {
       const start = weekday(w, day)
@@ -82,14 +100,31 @@ export function plan(plant: Plant, scenario: Scenario, week: number) {
       }
     }
   }
+  if (inputs.outage) {
+    const outage = inputs.outage
+    slots = slots.flatMap(slot => {
+      if (slot.stage !== 'Converting' || slot.line !== outage.line || slot.end <= outage.start || slot.start >= outage.end) return [slot]
+      return [
+        { ...slot, end: Math.min(slot.end, outage.start) },
+        { ...slot, start: Math.max(slot.start, outage.end) },
+      ].filter(window => window.end > window.start)
+    })
+  }
+  for (const window of inputs.recovery ?? []) {
+    if (slots.some(slot => slot.line === window.line && slot.start < window.end && slot.end > window.start)
+      || (inputs.outage?.line === window.line && inputs.outage.start < window.end && inputs.outage.end > window.start)) {
+      throw new Error('Recovery interval overlaps an existing shift or outage')
+    }
+    slots.push({ ...window, stage: 'Converting', shift: 'Recovery' })
+  }
   const batches = orders.flatMap(item => {
     const moved = scenario === scenarios[1] ? item.prebuild ?? 0 : 0
     return [
-      { item, hours: item.hours - moved, week: item.week, prebuild: false },
+      { item, hours: item.hours - moved, week: item.releaseWeek ?? item.week, prebuild: false },
       ...(moved ? [{ item, hours: moved, week: item.week - 1, prebuild: true }] : []),
     ]
   }).sort((a, b) => a.week - b.week || Number(a.prebuild) - Number(b.prebuild)
-    || Number(b.item.priority) - Number(a.item.priority) || a.item.due - b.item.due || a.item.id.localeCompare(b.item.id))
+    || Number(b.item.priority) - Number(a.item.priority) || (a.item.due - (a.item.transitHours ?? 0)) - (b.item.due - (b.item.transitHours ?? 0)) || a.item.id.localeCompare(b.item.id))
 
   const runs: Run[] = []
   const booked = new Set<string>()
@@ -98,10 +133,22 @@ export function plan(plant: Plant, scenario: Scenario, week: number) {
     let ready = weekday(batch.week, 0)
     for (const stage of stages) {
       const hours = stageHours(stage, batch.hours)
-      const free = slots.filter(slot => slot.stage === stage && slot.end > ready)
+      if (stage === 'Printing' && inputs.printingReady?.orderId === batch.item.id) {
+        ready = Math.max(ready, inputs.printingReady.hour)
+      }
+      let free = slots.filter(slot => slot.stage === stage && slot.end > ready)
         .flatMap(slot => Array.from({ length: slot.end - slot.start }, (_, index) => ({
           ...slot, start: slot.start + index, end: slot.start + index + 1,
         }))).filter(slot => slot.start >= ready && !booked.has(slot.line + '/' + slot.start)).sort(runSort)
+      const setup = stage === 'Converting' ? batch.item.setupHours ?? 0 : 0
+      if (setup) {
+        const setupStart = free.find(slot => free.filter(candidate => candidate.line === slot.line
+          && candidate.start >= slot.start && candidate.start < slot.start + setup).length === setup)
+        if (!setupStart) throw new Error('No contiguous setup interval for ' + batch.item.id)
+        const setupEnd = setupStart.start + setup
+        for (let hour = setupStart.start; hour < setupEnd; hour++) booked.add(setupStart.line + '/' + hour)
+        free = free.filter(slot => slot.start >= setupEnd)
+      }
       if (free.length < hours) throw new Error('Planning horizon exceeded for ' + batch.item.id)
       const selected = free.slice(0, hours)
       for (const slot of selected) {
@@ -118,11 +165,12 @@ export function plan(plant: Plant, scenario: Scenario, week: number) {
 
   const ordersWithStatus = orders.map(item => ({
     ...item, quantity: quantity(item), completion: completion.get(item.id)!,
-    atRisk: completion.get(item.id)! > item.due,
+    delivery: completion.get(item.id)! + (item.transitHours ?? 0),
+    atRisk: completion.get(item.id)! + (item.transitHours ?? 0) > item.due,
   }))
   const capacity = stages.map(stage => ({
     stage,
-    load: batches.filter(batch => batch.week === week).reduce((sum, batch) => sum + stageHours(stage, batch.hours), 0),
+    load: batches.filter(batch => batch.week === week).reduce((sum, batch) => sum + stageHours(stage, batch.hours) + (stage === 'Converting' ? batch.item.setupHours ?? 0 : 0), 0),
     available: slots.filter(slot => slot.stage === stage && slotWeek(slot) === week).reduce((sum, slot) => sum + slot.end - slot.start, 0),
   })).map(row => ({ ...row, utilization: Math.round(100 * row.load / row.available) }))
   const due = ordersWithStatus.filter(item => item.week === week)
@@ -142,13 +190,18 @@ export function plan(plant: Plant, scenario: Scenario, week: number) {
     const required = (row.shift === 'Extra' ? extraSlots.length : concurrent) * staffing[row.stage].operators
     return { ...row, required, gap: Math.max(0, required - row.available) }
   })
+  const monday = weekday(week, 0)
+  const mondayConvertingCapacity = slots.filter(slot => slot.stage === 'Converting' && slot.start >= monday && slot.start < monday + dayHours)
+    .reduce((sum, slot) => sum + slot.end - slot.start, 0)
+  const recoveryLabor = slots.filter(slot => slot.shift === 'Recovery')
+    .reduce((sum, slot) => sum + (slot.end - slot.start) * staffing.Converting.operators, 0)
   const extraLineHours = extraSlots.reduce((sum, slot) => sum + slot.end - slot.start, 0)
   const drivers = batches.filter(batch => batch.week === week)
     .map(batch => ({ id: batch.item.id, hours: batch.hours }))
   return {
     capacity, due, atRisk, prebuilt, drivers, weekRuns, allRuns: runs, orders: ordersWithStatus, staffingRows,
     forecast: forecast[week], committed: due.reduce((sum, item) => sum + item.quantity, 0),
-    extraLineHours, extraLabor: extraLineHours * staffing.Converting.operators, lines,
+    mondayConvertingCapacity, recoveryLabor, extraLineHours, extraLabor: extraLineHours * staffing.Converting.operators, lines,
   }
 }
 
