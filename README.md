@@ -2,18 +2,29 @@
 
 A self-contained React, TypeScript, and Vite demo for Bill Schmude. The Sussex and Elkhorn calendars, forecasts, orders, and staffing rosters are synthetic. The app uses a text Saxon wordmark because a supplied logo was unavailable.
 
-## Launch locally
+## Launch the dashboard with local AI
 
-Open `Saxon-Capacity-Planning.html` from the distribution ZIP in a browser to run the compiled demo offline. The ZIP also includes the editable project.
+Use Python 3.10+, Node.js 20.19+ or 22.12+, and a recent [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases) for your OS. Download the [Qwen2.5-1.5B-Instruct Q4_K_M GGUF model](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf) (about 1.1 GB). Keep the model file on your machine.
 
-To work from source, use Node.js 20.19+ or 22.12+ and run these commands from the extracted folder.
+1. In one terminal, start the model using your downloaded executable and model paths.
 
-```sh
-npm ci
-npm run dev
-```
+   ```sh
+   llama-server -m /path/to/qwen2.5-1.5b-instruct-q4_k_m.gguf --host 127.0.0.1 --port 8089 -c 8192 --parallel 1 --no-webui
+   ```
 
-Open the local address printed by Vite. Run `npm run build` for a production build or `npm run preview` to serve it locally. The app executes entirely in the browser, with no SAP connection, backend, credentials, or live AI. The npm install step for source development uses the package registry.
+2. In a second terminal, from the project folder, build and serve the app.
+
+   ```sh
+   npm ci
+   npm run build
+   python ai_server.py
+   ```
+
+3. Open [the local dashboard](http://127.0.0.1:3000/#assistant) and try **Which peak-week option meets every due date?**
+
+The Python server uses the standard library and forwards only the question and the dashboard’s generated synthetic planning context to the local model. The scheduler remains the source of truth. AI responses can vary, so compare any figures with the dashboard. After dependencies and the model are downloaded, the app runs offline without credentials, SAP, or a hosted AI API.
+
+For dashboard-only development, run `npm run dev`. The AI panel requires the Python server. If you have the earlier standalone HTML ZIP, it still runs the dashboard offline, while this source checkout includes the new AI feature.
 
 ## Five-minute walkthrough
 

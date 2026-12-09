@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Activity, ArrowDown, ArrowRight, Boxes, CalendarDays, ChevronDown, CircleCheck, Clock3, Factory, Layers3, PackageCheck, RotateCcw, TriangleAlert, Users } from 'lucide-react'
 import { clock, dateLabel, dateShort, dateTime, plan, plants, scenarios, stages, weeks, weekStart } from './planner'
 import type { Plant, Scenario, Stage } from './planner'
+import { Assistant } from './Assistant'
 import './styles.css'
 
 const format = (value: number) => value.toLocaleString('en-US')
@@ -47,10 +48,29 @@ function App() {
     setScenario(scenarios[0])
     setStage('Converting')
   }
+  const orderFacts = ({ id, due, completion, atRisk, hours, priority }: typeof chosen) =>
+    ({ id, due: dateTime(due), completion: dateTime(completion), atRisk, convertingLineHours: hours, priority })
+  const assistantFacts = {
+    plant, week: weeks[week], selectedScenario: scenario, selectedOrder: orderFacts(chosen),
+    selectedWeek: {
+      forecastUnits: result.forecast, committedUnitsIncludedInForecast: result.committed,
+      capacity: result.capacity, ordersDue: result.due.map(orderFacts), staffing: result.staffingRows,
+    },
+    peakWeekComparison: comparisons.map((option, index) => ({
+      scenario: scenarios[index], converting: option.capacity[2],
+      mondayConvertingLineHoursAvailable: comparisons[0].capacity[2].available / 5 + option.extraLineHours,
+      ordersAtRisk: option.atRisk.map(order => order.id),
+      ordersRecovered: comparisons[0].atRisk.filter(order => !option.atRisk.some(risk => risk.id === order.id)).map(order => order.id),
+      ordersDue: option.due.map(orderFacts),
+      prebuiltUnits: option.prebuilt, extraLineHours: option.extraLineHours, extraLaborHours: option.extraLabor,
+      extraShift: option.staffingRows.find(row => row.shift === 'Extra'),
+    })),
+  }
   return <>
     <header className="topbar"><div className="top-inner">
       <div className="brand"><span className="brand-symbol"><Layers3 size={21} /></span><span>SAXON</span></div>
       <span className="top-divider" /><span className="workspace">Planning workspace</span>
+      <a className="assistant-jump" href="#assistant">Ask the plan</a>
       <span className="synthetic"><i />Illustrative demo • Synthetic data</span>
     </div></header>
     <main>
@@ -122,6 +142,8 @@ function App() {
           <p className="tradeoff"><span/> {explanations[scenarioIndex]}</p>
         </section>
       </div>
+
+      <Assistant key={JSON.stringify([plant, week, scenario, chosen.id])} facts={assistantFacts}/>
 
       <div className="operations" id="orders">
         <section className="panel schedule">
