@@ -146,7 +146,7 @@ export function plan(plant: Plant, scenario: Scenario, week: number) {
   const drivers = batches.filter(batch => batch.week === week)
     .map(batch => ({ id: batch.item.id, hours: batch.hours }))
   return {
-    capacity, due, atRisk, prebuilt, drivers, weekRuns, orders: ordersWithStatus, staffingRows,
+    capacity, due, atRisk, prebuilt, drivers, weekRuns, allRuns: runs, orders: ordersWithStatus, staffingRows,
     forecast: forecast[week], committed: due.reduce((sum, item) => sum + item.quantity, 0),
     extraLineHours, extraLabor: extraLineHours * staffing.Converting.operators, lines,
   }

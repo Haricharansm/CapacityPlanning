@@ -8,25 +8,31 @@ const suggestions = [
   'How much labor does the extra shift need?',
 ]
 
-export function Assistant({ facts }: { facts: { briefing: string; staffingNote: string; dueOrders: { id: string; detail: string }[] } }) {
+type OrderEvidence = { id: string; week: string; detail: string; options: { scenario: string; completion: string; status: string }[] }
+
+export function Assistant({ facts }: { facts: { briefing: string; staffingNote: string; orders: OrderEvidence[] } }) {
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const [orderEvidence, setOrderEvidence] = useState('')
+  const [orderEvidence, setOrderEvidence] = useState<OrderEvidence[]>([])
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
 
   async function ask(value: string) {
     const query = value.trim()
     if (!query || request.current) return
-    const controller = new AbortController()
-    request.current = controller
     setQuestion(query)
     setAnswer('')
-    const orderId = query.match(/\b(?:SO|EL)-\d+\b/i)?.[0].toUpperCase()
-    setOrderEvidence(facts.dueOrders.find(order => order.id === orderId)?.detail ?? '')
     setError('')
+    const orderIds = [...new Set(query.toUpperCase().match(/\b(?:SO|EL)-\d+\b/g) ?? [])]
+    const matched = facts.orders.filter(order => orderIds.includes(order.id))
+    setOrderEvidence(matched)
+    const missing = orderIds.filter(id => !matched.some(order => order.id === id))
+    if (missing.length) setError(`No order details for ${missing.join(', ')} in this plant's snapshot.`)
+    if (orderIds.length) return
+    const controller = new AbortController()
+    request.current = controller
     setPending(true)
     try {
       const response = await fetch('/api/ask', {
@@ -73,8 +79,14 @@ export function Assistant({ facts }: { facts: { briefing: string; staffingNote: 
       </div>
       <div aria-live="polite" aria-busy={pending}>
         {pending && <p className="assistant-result">The local model is generating an answer…</p>}
+        {orderEvidence.map(order => <div className="assistant-result" key={order.id}>
+          <strong>Calculated order evidence · {order.week}</strong>
+          <p>{order.detail}</p>
+          {order.options.length > 0 && <ul>{order.options.map(option => <li key={option.scenario}>
+            {option.scenario} · {option.status} · {option.completion}
+          </li>)}</ul>}
+        </div>)}
         {answer && <div className="assistant-result">
-          {orderEvidence && <p><strong>{orderEvidence}</strong></p>}
           <strong>AI response</strong>
           <p>{answer}</p>
           {facts.staffingNote && <p><strong>{facts.staffingNote}</strong></p>}

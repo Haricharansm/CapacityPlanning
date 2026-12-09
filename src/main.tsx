@@ -4,6 +4,7 @@ import { Activity, ArrowDown, ArrowRight, Boxes, CalendarDays, ChevronDown, Circ
 import { clock, dateLabel, dateShort, dateTime, plan, plants, scenarios, stages, weeks, weekStart } from './planner'
 import type { Plant, Scenario, Stage } from './planner'
 import { Assistant } from './Assistant'
+import { SapHandoff } from './SapHandoff'
 import './styles.css'
 
 const format = (value: number) => value.toLocaleString('en-US')
@@ -19,6 +20,7 @@ function App() {
   const [scenario, setScenario] = useState<Scenario>(scenarios[0])
   const [stage, setStage] = useState<Stage>('Converting')
   const [selected, setSelected] = useState('')
+  const [resetVersion, setResetVersion] = useState(0)
   const comparisons = useMemo(() => scenarios.map(option => plan(plant, option, 1)), [plant])
   const scenarioIndex = scenarios.indexOf(scenario)
   const peak = comparisons[scenarioIndex]
@@ -47,13 +49,14 @@ function App() {
     changeWeek(1)
     setScenario(scenarios[0])
     setStage('Converting')
+    setResetVersion(version => version + 1)
   }
-  const mondayCapacity = (converting.available - result.extraLineHours) / 5 + result.extraLineHours
-  const describeOrder = (order: typeof chosen) => {
-    const mondayShort = order.priority && order.atRisk && order.due >= start
-      && order.due < start + 24 && order.hours > mondayCapacity
-    return `${order.id}${order.priority ? ' (priority)' : ''} is projected ${order.atRisk ? 'late' : 'on time'}. Customer due: ${dateTime(order.due)}. Projected completion: ${dateTime(order.completion)}. Requires ${order.hours} converting line-hours.`
-      + (mondayShort ? ` Monday offers only ${mondayCapacity} converting line-hours, so the remaining ${order.hours - mondayCapacity} line-hours cannot finish by Monday's deadline.` : '')
+  const describeOrder = (order: typeof chosen, option = peak) => {
+    const day = weekStart(order.week)
+    const mondayHours = (option.capacity[2].available - option.extraLineHours) / 5 + (order.week === 1 ? option.extraLineHours : 0)
+    const mondayShort = order.priority && order.atRisk && order.due < day + 24 && order.hours > mondayHours
+    return `${order.id} is projected ${order.atRisk ? 'late' : 'on time'}. Customer due: ${dateTime(order.due)}. Projected completion: ${dateTime(order.completion)}. Requires ${order.hours} converting line-hours.`
+      + (mondayShort ? ` Monday offers only ${mondayHours} converting line-hours, so ${order.hours - mondayHours} line-hours miss the Monday deadline.` : '')
   }
   const peakFacts = comparisons.map((option, index) => {
     const { load, available, utilization } = option.capacity[2]
@@ -66,14 +69,21 @@ function App() {
   const onTimeOptions = scenarios.filter((_, index) => comparisons[index].atRisk.length === 0)
   const peakExtraGap = comparisons[2].staffingRows.find(row => row.shift === 'Extra')?.gap ?? 0
   const assistantFacts = {
-    dueOrders: result.due.map(order => ({ id: order.id, detail: describeOrder(order) })),
+    orders: peak.orders.map(order => ({
+      id: order.id, week: weeks[order.week], detail: describeOrder(order),
+      options: order.week === 1 ? comparisons.map((option, index) => {
+        const projected = option.orders.find(item => item.id === order.id)!
+        return { scenario: scenarios[index], completion: dateTime(projected.completion),
+          status: projected.atRisk ? 'Late' : index === 2 ? 'On time if the shift is staffed' : 'On time' }
+      }) : [],
+    })),
     staffingNote: peakExtraGap ? `Peak-week extra-shift results assume full staffing. ${peakExtraGap} more operators are needed.` : '',
     briefing: [
       `Plant: ${plant}. Selected week: ${weeks[week]}. Selected scenario: ${scenario}.`,
       `Peak-week options that meet every due date: ${onTimeOptions.join(', ') || 'none'}. An extra shift assumes full staffing.`,
       ...peakFacts,
       `Selected order: ${describeOrder(chosen)}`,
-      ...result.due.filter(item => item.id !== chosen.id).map(describeOrder),
+      ...result.due.filter(item => item.id !== chosen.id).map(order => describeOrder(order)),
       `Forecast: ${result.forecast} units including ${result.committed} committed units.`,
       ...result.capacity.map(row => `${row.stage} in selected week: ${row.load}/${row.available} line-hours.`),
     ].join('\n'),
@@ -82,7 +92,7 @@ function App() {
     <header className="topbar"><div className="top-inner">
       <div className="brand"><span className="brand-symbol"><Layers3 size={21} /></span><span>SAXON</span></div>
       <span className="top-divider" /><span className="workspace">Planning workspace</span>
-      <a className="assistant-jump" href="#assistant">Ask the plan</a>
+      <nav className="assistant-jump"><a href="#sap">SAP handoff</a><a href="#assistant">Ask the plan</a></nav>
       <span className="synthetic"><i />Illustrative demo • Synthetic data</span>
     </div></header>
     <main>
@@ -155,6 +165,13 @@ function App() {
         </section>
       </div>
 
+      <SapHandoff key={plant + resetVersion} plant={plant} scenario={scenario} comparisons={comparisons}
+        onScenario={option => { setScenario(option); changeWeek(1) }}
+        onTrace={(orderId, orderWeek) => {
+          setWeek(orderWeek)
+          setSelected(orderId)
+          setStage('Converting')
+        }}/>
       <Assistant key={JSON.stringify([plant, week, scenario, chosen.id])} facts={assistantFacts}/>
 
       <div className="operations" id="orders">

@@ -39,3 +39,12 @@ For dashboard-only development, run `npm run dev`. The AI panel requires the Pyt
 Within each release week, normal batches run before eligible advance work. The engine sorts normal batches by priority, due timestamp, then order ID. It reserves the earliest available hourly line slots after each preceding stage finishes. Converting can split across hours, days, and parallel lines. A partially prebuilt order has two batches, and its projected completion is the later of their finish times. The model marks a due order at risk when completion falls after its due timestamp.
 
 Planning load assigns each batch to its intended production week. The schedule can carry unfinished work into the next week. Committed volume remains in the customer due week even when production moves. An extra shift assumes full coverage for delivery projections and shows the roster gap in staffing.
+
+## Demonstrate the SAP planning handoff
+
+1. Open **SAP handoff** and import the demo snapshot. Review the demand forecast, committed sales schedule lines, and associated open planned production. Committed quantities are included in the forecast.
+2. Select SO-1042 in Sussex. Follow its film, print, and converting operations to the synthetic work-center records, then use **Open order in schedule** to inspect it. You can also ask about SO-1042 from any displayed week. Explicit synthetic order IDs return calculated due dates, finish dates, and scenario outcomes directly; general planning questions use the local AI.
+3. Try **Prebuild in prior week** to preview the planned-order split and prior-week BOM coverage. Try **Add a converting shift** to preview the capacity intervals and see the staffing approval requirement.
+4. Confirm the extra operators and approve the simulated proposal. Choose an SAP response and select **Refresh and reconcile** to compare the proposal with the simulated read-back, including accepted, rejected, and superseded outcomes. Reload the baseline snapshot to try another approval.
+
+The demonstration runs from synthetic planning fixtures in the browser. It does not use SAP credentials, call SAP, or modify its records. Stock coverage is a synthetic finished-unit equivalent check. The planner's scenario projections stay separate from the simulated approval and read-back, so a rejected record does not silently change the production forecast. Confirm the customer's SAP edition, PP/DS use, planning objects, and labor system before implementing a live adapter.

@@ -148,3 +148,33 @@ footer span:first-child{font-weight:850;letter-spacing:.13em}
 .assistant-result p{margin-top:4px}
 .assistant-result details{margin-top:8px}
 .assistant-result summary{cursor:pointer;font-weight:670}
+
+.assistant-jump{display:flex;gap:16px}
+.assistant-jump a{color:inherit;text-decoration:none}
+.assistant-jump a:hover{text-decoration:underline}
+.sap-panel{margin-bottom:14px;scroll-margin-top:12px}
+.sap-panel h2{display:flex;align-items:center;gap:7px}
+.sap-panel h2 svg{color:#a94819}
+.sap-body{padding:0 15px 15px;display:grid;gap:9px}
+.sap-step{border:1px solid var(--border);border-radius:9px;padding:12px;min-width:0}
+.sap-step-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px}
+.sap-step h3{margin:0;font-size:14px}
+.sap-step-head p,.sap-note,.sap-status{margin-top:4px;font-size:12px;color:#455772}
+.sap-status,.sap-receipt,.sap-checks{background:#edf3f9;border-radius:6px;padding:8px 10px;font-size:12px;margin:9px 0}
+.sap-metrics,.sap-routing{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:9px 0}
+.sap-routing{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sap-metrics>div,.sap-routing>div{display:grid;gap:4px;padding:8px;background:#f4f7fa;border-radius:6px;font-size:12px}
+.sap-metrics strong{font-size:17px}
+.sap-metrics small,.sap-routing small{color:#475974}
+.sap-picker{display:grid;gap:3px;font-size:11px;font-weight:700}
+.sap-picker select{font:inherit;padding:4px 7px}
+.sap-link{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700}
+.sap-checks li,.sap-receipt li{margin-left:14px;margin-bottom:4px}
+.sap-checks p{margin-bottom:5px}
+.sap-checks input{vertical-align:middle}
+.sap-step table{min-width:560px}
+.sap-approve,.sap-receipt button{margin-top:8px}
+.sap-approve:disabled{opacity:.55;cursor:default}
+@media(max-width:720px){.sap-metrics,.sap-routing{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sap-reconcile{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:8px}
+@media(max-width:520px){.assistant-jump{display:none}}
